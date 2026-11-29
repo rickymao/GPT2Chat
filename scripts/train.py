@@ -140,6 +140,7 @@ def train(config: Hyperparameters, train_dir: str):
         # validation 
         if i % 100 == 0:
             model.eval()
+            val_loader.reset() # to always pick the same batches on val
             loss_acc = torch.zeros((), device=device)  # the loss for the big batch
             val_acc_steps = 20
             with torch.no_grad():

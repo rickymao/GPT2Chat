@@ -1,0 +1,69 @@
+import datasets
+import einops
+import torch
+from tiktoken import get_encoding
+from torch.nn import functional as F
+from tqdm import tqdm
+from transformers import GPT2LMHeadModel
+
+tokenizer = get_encoding("gpt2")
+def create_model_input(ctx: str, endings: list[str]) -> tuple[torch.Tensor,torch.Tensor]:
+    # tokenize context 
+    ctx_toks = tokenizer.encode(ctx)
+    ctx_len = len(ctx_toks)
+    ending_tks = [ctx_toks + tokenizer.encode(" " + option) for option in endings]
+    max_length = max(len(tks) for tks in ending_tks)
+    ret_tks = torch.zeros((4,max_length), dtype=torch.long)
+    mask = torch.zeros((4,max_length), dtype=torch.long)
+    for i, tks in enumerate(ending_tks):
+        ret_tks[i, :len(tks)] = torch.tensor(tks)
+        mask[i, ctx_len:len(tks)] = 1
+
+    return (ret_tks, mask)
+
+# evaluate on a pretrained LLM
+def evaluate_hellaswag():
+
+    # setup model
+    model = GPT2LMHeadModel.from_pretrained("gpt2")
+
+    # take the rows and load them
+    ds = datasets.load_dataset("Rowan/hellaswag", split="validation", streaming=True)
+    assert ds.info.splits is not None
+    split_meta = ds.info.splits.get("validation")
+    assert split_meta is not None
+    num_examples = split_meta.num_examples
+    num_correct = 0
+    total = 0
+    num_acc = 0.0
+    with torch.no_grad(), tqdm(total=num_examples, unit="example") as pb:
+        for row in ds:
+            ctx = row["ctx"]
+            options = row["endings"]
+            label = int(row["label"])
+
+            tokens, mask = create_model_input(ctx, options)
+            # get the loss of each input
+            logits = model(tokens).logits
+            if isinstance(logits, torch.Tensor):
+                # get targets from tokens
+                targets = tokens[...,1:].clone()
+                logits = logits[...,:-1, :]
+                mask = mask[..., 1:]
+                targets[mask == 0] = -100 
+                targets = targets.reshape(-1) # (4 * seq)
+                logits = logits.reshape(-1, logits.size(-1)) # (4 * seq, vocab)
+                loss = F.cross_entropy(logits, target=targets, ignore_index=-100, reduction="none") # (4 * seq)
+                loss = loss.view(4, -1) # (4, seq)
+
+                sum_loss = loss.sum(dim=-1)
+                avg_loss = sum_loss / mask.sum(-1) # average by the number of non_zero loss
+                most_likely_option = torch.argmin(avg_loss)
+                if label == most_likely_option:
+                    num_correct += 1
+                total += 1
+                pb.update()
+    num_acc = num_correct / total
+    print(num_acc)
+
+evaluate_hellaswag()

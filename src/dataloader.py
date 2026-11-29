@@ -23,6 +23,11 @@ class DataLoader:
         self.curr_shard = 0
         if is_master:
             print(f"Loaded {len(shards)} data shards")
+
+    def reset(self):
+        self.curr_shard = 0
+        self.idx = self.rank * self.context_length * self.batch_size
+        
     def next_batch(self):
         path = self.data_dir / self.shards[self.curr_shard]
         ds = np.memmap(path, dtype=np.uint16, mode="r")        
