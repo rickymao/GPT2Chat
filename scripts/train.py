@@ -18,8 +18,9 @@ volume_path = PurePosixPath("/data")
 
 @dataclass
 class Hyperparameters:
-    steps = 50
-    batch_size = 1
+    steps = 19073
+    batch_size = 64
+    warmup_it = 715
     context_length = 1024
     weight_decay = 0.1
     base_lr = 6e-4
@@ -230,8 +231,10 @@ def train(config: Hyperparameters, train_dir: str, log_dir: str):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("--train-dir", help="dataset directory for training")
+    parser.add_argument("--train-dir", required=True, help="dataset directory for training")
+    parser.add_argument("--log-dir", required=True)
     args = parser.parse_args()
     train_dir = args.train_dir
+    log_dir = args.log_dir
 
-    train(Hyperparameters(), train_dir=train_dir, log_dir="./dataset/")
+    train(Hyperparameters(), train_dir=train_dir, log_dir=log_dir)

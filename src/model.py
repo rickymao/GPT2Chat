@@ -142,5 +142,31 @@ class GPT2(nn.Module):
             loss = F.cross_entropy(ce_logits, targets)
         return (logits, loss)
 
+    def generate(self, x: Tensor, max_length: int):
+        assert x.size(-1) <= self.config.context_length
+        generator = torch.Generator(device=x.device)
+        for _ in range(max_length):
+
+            logits, _ = self.forward(x)
+
+            # softmax
+            logits = logits[:, -1, :] # look at only the last prediction of each seq
+            probs = torch.softmax(logits, dim=-1)
+
+            # topk
+            probs, idx = torch.topk(probs, 50)
+            # sample
+            samples = torch.multinomial(probs, 1, generator=generator)
+            token_ids = torch.gather(samples, dim=-1, index=idx) # (B, 1)
+            x = torch.concat([x, token_ids], dim=-1)
+
+        return x
+
+        
+
+            
+            
+
+
 
 
