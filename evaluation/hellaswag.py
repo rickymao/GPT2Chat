@@ -1,11 +1,15 @@
+from pathlib import Path
+
 import datasets
-import einops
 import torch
+from dotenv import load_dotenv
 from tiktoken import get_encoding
 from torch.nn import functional as F
 from tqdm import tqdm
-from transformers import GPT2LMHeadModel
 
+from src.model import GPT2
+
+load_dotenv()
 tokenizer = get_encoding("gpt2")
 def create_model_input(ctx: str, endings: list[str]) -> tuple[torch.Tensor,torch.Tensor]:
     # tokenize context 
@@ -24,8 +28,10 @@ def create_model_input(ctx: str, endings: list[str]) -> tuple[torch.Tensor,torch
 # evaluate on a pretrained LLM
 def evaluate_hellaswag():
 
+    # checkpoint path
+    pth = Path("./dataset/fineweb_edu/model_2026-11-30_21-32-33_00999.pt")
     # setup model
-    model = GPT2LMHeadModel.from_pretrained("gpt2")
+    model = GPT2.from_pretrained(pth)
 
     # take the rows and load them
     ds = datasets.load_dataset("Rowan/hellaswag", split="validation", streaming=True)
@@ -44,7 +50,7 @@ def evaluate_hellaswag():
 
             tokens, mask = create_model_input(ctx, options)
             # get the loss of each input
-            logits = model(tokens).logits
+            logits, _ = model(tokens)
             if isinstance(logits, torch.Tensor):
                 # get targets from tokens
                 targets = tokens[...,1:].clone()

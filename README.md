@@ -24,6 +24,12 @@ Requires Python 3.13+ and [uv](https://docs.astral.sh/uv/).
 uv sync
 ```
 
+Create a `.env` file in the project root with your [Hugging Face token](https://huggingface.co/settings/tokens), used to download datasets:
+
+```bash
+HF_TOKEN=hf_...
+```
+
 ## Usage
 
 Train the model:
@@ -37,6 +43,16 @@ Generate text (top-k sampling, k=50):
 ```bash
 uv run python -m scripts.inference
 ```
+
+## Evaluation
+
+Evaluate a checkpoint on the [HellaSwag](https://huggingface.co/datasets/Rowan/hellaswag) validation set (10,042 examples, length-normalized accuracy). Set the checkpoint path `pth` in `evaluation/hellaswag.py`, then run:
+
+```bash
+uv run -m evaluation.hellaswag
+```
+
+For reference, OpenAI's GPT-2 124M scores about 0.29 and random guessing scores 0.25.
 
 ## Tests
 
