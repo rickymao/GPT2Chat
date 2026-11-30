@@ -173,7 +173,7 @@ class GPT2(nn.Module):
                 probs, idx = torch.topk(probs, 50)
                 # sample
                 samples = torch.multinomial(probs, 1, generator=generator)
-                token_ids = torch.gather(samples, dim=-1, index=idx) # (B, 1)
+                token_ids = torch.gather(idx, dim=-1, index=samples) # (B, 1)
                 x = torch.concat([x, token_ids], dim=-1)
 
         return x

@@ -83,6 +83,8 @@ def train(config: Hyperparameters, train_dir: str, log_dir: str):
     dpp = use_dpp()
     is_dpp = dpp["is_dpp"]
     device = dpp["device"]
+    # autocast takes a bare device type ("cuda"), not "cuda:N"
+    device_type = "cuda" if "cuda" in device else device
     rank = dpp["rank"]
     local_rank = dpp["local_rank"]
     world_size = dpp["world_size"]
@@ -158,7 +160,7 @@ def train(config: Hyperparameters, train_dir: str, log_dir: str):
                 for _ in range(val_acc_steps):
                     x, y = val_loader.next_batch()
                     x, y = x.to(device), y.to(device)
-                    with torch.autocast(device_type=device, dtype=torch.bfloat16):
+                    with torch.autocast(device_type=device_type, dtype=torch.bfloat16):
                         _, loss = model(x, y)
                     loss = loss / val_acc_steps
                     loss_acc += loss.detach()
@@ -194,7 +196,7 @@ def train(config: Hyperparameters, train_dir: str, log_dir: str):
             if isinstance(model, DDP) and not is_last:
                 ctx = model.no_sync()
             with ctx:
-                with torch.autocast(device_type=device, dtype=torch.bfloat16):
+                with torch.autocast(device_type=device_type, dtype=torch.bfloat16):
                     _, loss = model(x, y)
                 if not loss:
                     continue
