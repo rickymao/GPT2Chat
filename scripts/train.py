@@ -19,10 +19,10 @@ volume_path = PurePosixPath("/data")
 
 @dataclass
 class Hyperparameters:
-    steps = 5000
-    checkpoint_steps = 2500
-    batch_size = 16
-    warmup_it = 100
+    steps = 19703
+    checkpoint_steps = 5000
+    batch_size = 64
+    warmup_it = 750
     context_length = 1024
     weight_decay = 0.1
     base_lr = 6e-4

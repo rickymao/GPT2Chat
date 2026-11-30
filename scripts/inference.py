@@ -2,13 +2,11 @@ import tiktoken
 import torch
 
 from src.model import GPT2, ModelConfig
-
+from pathlib import Path
 from .utils import get_device
 
 device = get_device()
-torch.manual_seed(42)
-config = ModelConfig()
-model = GPT2(config).to(device)
+model = GPT2.from_pretrained(Path('./dataset/fineweb_edu') / 'model_2026-11-30_21-32-33_00500.pt').to(device)
 model.eval()
 tokenizer = tiktoken.encoding_for_model("gpt2")
 
@@ -28,7 +26,7 @@ def generate(msg: str, max_length: int):
     return x
 
 
-resp = generate("Hello there, ", 50)
+resp = generate("I am a language model,", 50)
 print(tokenizer.decode(resp.view(-1).tolist()))
 
 
