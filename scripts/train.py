@@ -19,7 +19,7 @@ volume_path = PurePosixPath("/data")
 @dataclass
 class Hyperparameters:
     steps = 50
-    batch_size = 64
+    batch_size = 1
     context_length = 1024
     weight_decay = 0.1
     base_lr = 6e-4
@@ -28,6 +28,7 @@ class Hyperparameters:
 def log(
     loss: torch.Tensor | float,
     device: str,
+    log_dir: str,
     config: Hyperparameters,
     start_time: float,
     step: int,
@@ -40,14 +41,16 @@ def log(
         torch.cuda.synchronize()
     tn = perf_counter()
     tt = tn - start_time
-    toks = (config.batch_size * config.context_length * grad_acc_steps * world_size) 
+    toks = config.batch_size * config.context_length * grad_acc_steps * world_size
     tkps = toks / tt
-    print(
-        f"step {step} | lr {lr} | loss {loss:.4f} | {(tt * 1000):.3f} ms | grad_norm {grad_norm} | {tkps:.2f} tok/s"
-    )
+    log_str = f"step {step} | lr {lr} | loss {loss:.4f} | {(tt * 1000):.3f} ms | grad_norm {grad_norm} | {tkps:.2f} tok/s"
+    with open(log_dir + "logs.txt", "a") as f:
+        f.write(log_str + '\n')
+
+    print(log_str)
 
 def log_val(step: int, loss: torch.Tensor):
-    msg = (5*"=") + f"| STEP {step} | loss {loss} |" + (5*"=")
+    msg = (5 * "=") + f"| STEP {step} | loss {loss} |" + (5 * "=")
     print(msg)
 
 
@@ -74,7 +77,7 @@ def get_param_groups(
     ]
 
 
-def train(config: Hyperparameters, train_dir: str):
+def train(config: Hyperparameters, train_dir: str, log_dir: str):
     dpp = use_dpp()
     is_dpp = dpp["is_dpp"]
     device = dpp["device"]
@@ -101,15 +104,15 @@ def train(config: Hyperparameters, train_dir: str):
         world_size=world_size,
         is_master=is_master,
     )
-    val_loader = DataLoader(
-        data_dir=train_dir,
-        split="val",
-        batch_size=config.batch_size,
-        context_length=config.context_length,
-        rank=rank,
-        world_size=world_size,
-        is_master=is_master,
-    )
+    # val_loader = DataLoader(
+    #     data_dir=train_dir,
+    #     split="val",
+    #     batch_size=config.batch_size,
+    #     context_length=config.context_length,
+    #     rank=rank,
+    #     world_size=world_size,
+    #     is_master=is_master,
+    # )
     param_groups = get_param_groups(model, config.weight_decay, is_master=is_master)
     optimizer = torch.optim.AdamW(
         param_groups,
@@ -136,25 +139,26 @@ def train(config: Hyperparameters, train_dir: str):
         print(f"grad acc steps: {grad_acc_steps}")
     # training loop
     for i in range(config.steps):
-
-        # validation 
-        if i % 100 == 0:
-            model.eval()
-            val_loader.reset() # to always pick the same batches on val
-            loss_acc = torch.zeros((), device=device)  # the loss for the big batch
-            val_acc_steps = 20
-            with torch.no_grad():
-                for _ in range(val_acc_steps):
-                    x, y = val_loader.next_batch()
-                    x, y = x.to(device), y.to(device)
-                    with torch.autocast(device_type=device, dtype=torch.bfloat16):
-                        _, loss = model(x, y)
-                    loss = loss / val_acc_steps
-                    loss_acc += loss.detach()
-            if dpp:
-                torch.distributed.all_reduce(loss_acc, op=torch.distributed.ReduceOp.AVG)
-            if is_master:
-                log_val(step=i, loss=loss_acc)
+        # validation
+        # if i % 100 == 0:
+        #     model.eval()
+        #     val_loader.reset()  # to always pick the same batches on val
+        #     loss_acc = torch.zeros((), device=device)  # the loss for the big batch
+        #     val_acc_steps = 20
+        #     with torch.no_grad():
+        #         for _ in range(val_acc_steps):
+        #             x, y = val_loader.next_batch()
+        #             x, y = x.to(device), y.to(device)
+        #             with torch.autocast(device_type=device, dtype=torch.bfloat16):
+        #                 _, loss = model(x, y)
+        #             loss = loss / val_acc_steps
+        #             loss_acc += loss.detach()
+        #     if dpp:
+        #         torch.distributed.all_reduce(
+        #             loss_acc, op=torch.distributed.ReduceOp.AVG
+        #         )
+        #     if is_master:
+        #         log_val(step=i, loss=loss_acc)
         model.train()
         lr = get_cosine_annealing_lr(
             step=i,
@@ -193,6 +197,7 @@ def train(config: Hyperparameters, train_dir: str):
         if is_master:
             log(
                 loss=loss_acc,
+                log_dir=log_dir,
                 config=config,
                 device=device,
                 start_time=t0,
@@ -208,10 +213,8 @@ def train(config: Hyperparameters, train_dir: str):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument(
-        "--train-dir", help="dataset directory for training"
-    )
+    parser.add_argument("--train-dir", help="dataset directory for training")
     args = parser.parse_args()
     train_dir = args.train_dir
 
-    train(Hyperparameters(), train_dir=train_dir)
+    train(Hyperparameters(), train_dir=train_dir, log_dir="./dataset/")
