@@ -85,15 +85,17 @@ def train(config: Hyperparameters, train_dir: str, log_dir: str):
     local_rank = dpp["local_rank"]
     world_size = dpp["world_size"]
     is_master = dpp["is_master"]
-    torch.manual_seed(1337)
+    SEED = 1337
+    torch.manual_seed(SEED)
     if torch.cuda.is_available():
-        torch.cuda.manual_seed(1337)
+        torch.cuda.manual_seed(SEED)
 
     model = GPT2(ModelConfig()).to(device)
     model.compile()
-
+    raw_model = model
     if is_dpp:
         model = DDP(model, device_ids=[local_rank])
+        raw_model = model.module
 
     torch.set_float32_matmul_precision("high")
     train_loader = DataLoader(
@@ -104,15 +106,15 @@ def train(config: Hyperparameters, train_dir: str, log_dir: str):
         world_size=world_size,
         is_master=is_master,
     )
-    # val_loader = DataLoader(
-    #     data_dir=train_dir,
-    #     split="val",
-    #     batch_size=config.batch_size,
-    #     context_length=config.context_length,
-    #     rank=rank,
-    #     world_size=world_size,
-    #     is_master=is_master,
-    # )
+    val_loader = DataLoader(
+        data_dir=train_dir,
+        split="val",
+        batch_size=config.batch_size,
+        context_length=config.context_length,
+        rank=rank,
+        world_size=world_size,
+        is_master=is_master,
+    )
     param_groups = get_param_groups(model, config.weight_decay, is_master=is_master)
     optimizer = torch.optim.AdamW(
         param_groups,
@@ -139,26 +141,41 @@ def train(config: Hyperparameters, train_dir: str, log_dir: str):
         print(f"grad acc steps: {grad_acc_steps}")
     # training loop
     for i in range(config.steps):
-        # validation
-        # if i % 100 == 0:
-        #     model.eval()
-        #     val_loader.reset()  # to always pick the same batches on val
-        #     loss_acc = torch.zeros((), device=device)  # the loss for the big batch
-        #     val_acc_steps = 20
-        #     with torch.no_grad():
-        #         for _ in range(val_acc_steps):
-        #             x, y = val_loader.next_batch()
-        #             x, y = x.to(device), y.to(device)
-        #             with torch.autocast(device_type=device, dtype=torch.bfloat16):
-        #                 _, loss = model(x, y)
-        #             loss = loss / val_acc_steps
-        #             loss_acc += loss.detach()
-        #     if dpp:
-        #         torch.distributed.all_reduce(
-        #             loss_acc, op=torch.distributed.ReduceOp.AVG
-        #         )
-        #     if is_master:
-        #         log_val(step=i, loss=loss_acc)
+        is_last_step = i == (config.steps - 1)
+        # VALIDATION
+        if i % 100 == 0:
+            model.eval()
+            val_loader.reset()  # to always pick the same batches on val
+            loss_acc = torch.zeros((), device=device)  # the loss for the big batch
+            val_acc_steps = 20
+            with torch.no_grad():
+                for _ in range(val_acc_steps):
+                    x, y = val_loader.next_batch()
+                    x, y = x.to(device), y.to(device)
+                    with torch.autocast(device_type=device, dtype=torch.bfloat16):
+                        _, loss = model(x, y)
+                    loss = loss / val_acc_steps
+                    loss_acc += loss.detach()
+            if dpp:
+                torch.distributed.all_reduce(
+                    loss_acc, op=torch.distributed.ReduceOp.AVG
+                )
+            if is_master:
+                log_val(step=i, loss=loss_acc)
+
+        # CHECKPOINT
+        if is_master and i > 0 and (i % 5000 == 0 or is_last_step):
+            state = raw_model.state_dict()
+            log_path = PurePosixPath(log_dir) / f"model_{i:05d}.pt"
+            checkpoint = {
+                "model": state,
+                "config": raw_model.config,
+                "step": i,
+                "seed": SEED,
+            }
+            torch.save(checkpoint, log_path)
+
+        # TRAINING
         model.train()
         lr = get_cosine_annealing_lr(
             step=i,
