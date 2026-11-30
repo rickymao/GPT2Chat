@@ -4,6 +4,7 @@ import torch
 import torch.nn.functional as F
 from einops import rearrange
 from torch import Tensor, nn
+from pathlib import Path
 
 
 @dataclass
@@ -142,6 +143,19 @@ class GPT2(nn.Module):
             loss = F.cross_entropy(ce_logits, targets)
         return (logits, loss)
 
+    @classmethod
+    def from_pretrained(cls, path: Path):
+
+        # by default torch load tries to send tensors into the device where the state was saved e.g. 'cuda:0'
+        loaded_state = torch.load(path, map_location="cpu", weights_only=False)
+        model = cls(loaded_state["config"])
+        model.load_state_dict(loaded_state["model"])
+
+        return model
+
+
+
+    
     def generate(self, x: Tensor, max_length: int):
         assert x.size(-1) <= self.config.context_length
         generator = torch.Generator(device=x.device)

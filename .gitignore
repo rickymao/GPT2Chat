@@ -16,4 +16,8 @@ wheels/
 *.bin
 
 # logs
-logs.txt
+logs*.txt
+
+# checkpoints
+*.pt
+checkpoints/

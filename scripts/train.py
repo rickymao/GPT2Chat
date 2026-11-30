@@ -1,7 +1,8 @@
 import argparse
 from contextlib import nullcontext
 from dataclasses import dataclass
-from pathlib import PurePosixPath
+from datetime import datetime
+from pathlib import Path, PurePosixPath
 from time import perf_counter
 
 import torch
@@ -30,7 +31,7 @@ class Hyperparameters:
 def log(
     loss: torch.Tensor | float,
     device: str,
-    log_dir: str,
+    log_path: PurePosixPath,
     config: Hyperparameters,
     start_time: float,
     step: int,
@@ -39,16 +40,15 @@ def log(
     grad_norm: torch.Tensor,
     lr: float,
 ):
-    if device == "cuda":
+    if "cuda" in device:
         torch.cuda.synchronize()
     tn = perf_counter()
     tt = tn - start_time
     toks = config.batch_size * config.context_length * grad_acc_steps * world_size
     tkps = toks / tt
     log_str = f"step {step} | lr {lr} | loss {loss:.4f} | {(tt * 1000):.3f} ms | grad_norm {grad_norm} | {tkps:.2f} tok/s"
-    with open(log_dir + "logs.txt", "a") as f:
+    with open(log_path, "a") as f:
         f.write(log_str + '\n')
-
     print(log_str)
 
 def log_val(step: int, loss: torch.Tensor):
@@ -87,6 +87,9 @@ def train(config: Hyperparameters, train_dir: str, log_dir: str):
     local_rank = dpp["local_rank"]
     world_size = dpp["world_size"]
     is_master = dpp["is_master"]
+    # run start time, used to name this run's log and checkpoint files
+    run_stamp = f"{datetime.now():%Y-%m-%d_%H-%M-%S}"
+    log_path = PurePosixPath(log_dir) / f"logs_{run_stamp}.txt"
     SEED = 1337
     torch.manual_seed(SEED)
     if torch.cuda.is_available():
@@ -141,6 +144,7 @@ def train(config: Hyperparameters, train_dir: str, log_dir: str):
     if is_master:
         print(f"total batch size: {total_batch_size} tokens")
         print(f"grad acc steps: {grad_acc_steps}")
+
     # training loop
     for i in range(config.steps):
         is_last_step = i == (config.steps - 1)
@@ -158,7 +162,7 @@ def train(config: Hyperparameters, train_dir: str, log_dir: str):
                         _, loss = model(x, y)
                     loss = loss / val_acc_steps
                     loss_acc += loss.detach()
-            if dpp:
+            if is_dpp:
                 torch.distributed.all_reduce(
                     loss_acc, op=torch.distributed.ReduceOp.AVG
                 )
@@ -169,7 +173,7 @@ def train(config: Hyperparameters, train_dir: str, log_dir: str):
         model.train()
         lr = get_cosine_annealing_lr(
             step=i,
-            warmup_it=10,
+            warmup_it=config.warmup_it,
             cosine_it=config.steps,
             max_lr=config.base_lr,
             min_lr=0.1 * config.base_lr,
@@ -204,7 +208,7 @@ def train(config: Hyperparameters, train_dir: str, log_dir: str):
         if is_master:
             log(
                 loss=loss_acc,
-                log_dir=log_dir,
+                log_path=log_path,
                 config=config,
                 device=device,
                 start_time=t0,
@@ -217,14 +221,14 @@ def train(config: Hyperparameters, train_dir: str, log_dir: str):
         # CHECKPOINT
         if is_master and i > 0 and (i % config.checkpoint_steps == 0 or is_last_step):
             state = raw_model.state_dict()
-            log_path = PurePosixPath(log_dir) / f"model_{i:05d}.pt"
+            ckpt_path = PurePosixPath(log_dir) / f"model_{run_stamp}_{i:05d}.pt"
             checkpoint = {
                 "model": state,
                 "config": raw_model.config,
                 "step": i,
                 "seed": SEED,
             }
-            torch.save(checkpoint, log_path)
+            torch.save(checkpoint, ckpt_path)
     if is_dpp:
         destroy_process_group()
 
