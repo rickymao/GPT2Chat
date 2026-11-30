@@ -18,9 +18,10 @@ volume_path = PurePosixPath("/data")
 
 @dataclass
 class Hyperparameters:
-    steps = 19073
-    batch_size = 64
-    warmup_it = 715
+    steps = 5000
+    checkpoint_steps = 2500
+    batch_size = 16
+    warmup_it = 100
     context_length = 1024
     weight_decay = 0.1
     base_lr = 6e-4
@@ -121,7 +122,7 @@ def train(config: Hyperparameters, train_dir: str, log_dir: str):
         param_groups,
         lr=config.base_lr,
         betas=(0.9, 0.95),
-        weight_decay=0.1,
+        weight_decay=config.weight_decay,
         eps=1e-8,
         fused=True,
     )
@@ -163,18 +164,6 @@ def train(config: Hyperparameters, train_dir: str, log_dir: str):
                 )
             if is_master:
                 log_val(step=i, loss=loss_acc)
-
-        # CHECKPOINT
-        if is_master and i > 0 and (i % 5000 == 0 or is_last_step):
-            state = raw_model.state_dict()
-            log_path = PurePosixPath(log_dir) / f"model_{i:05d}.pt"
-            checkpoint = {
-                "model": state,
-                "config": raw_model.config,
-                "step": i,
-                "seed": SEED,
-            }
-            torch.save(checkpoint, log_path)
 
         # TRAINING
         model.train()
@@ -225,6 +214,17 @@ def train(config: Hyperparameters, train_dir: str, log_dir: str):
                 grad_acc_steps=grad_acc_steps,
                 lr=lr,
             )
+        # CHECKPOINT
+        if is_master and i > 0 and (i % config.checkpoint_steps == 0 or is_last_step):
+            state = raw_model.state_dict()
+            log_path = PurePosixPath(log_dir) / f"model_{i:05d}.pt"
+            checkpoint = {
+                "model": state,
+                "config": raw_model.config,
+                "step": i,
+                "seed": SEED,
+            }
+            torch.save(checkpoint, log_path)
     if is_dpp:
         destroy_process_group()
 

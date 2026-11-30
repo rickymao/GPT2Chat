@@ -26,7 +26,7 @@ image = (
 )
 volume = modal.Volume.from_name("gpt2chat-train", create_if_missing=True)
 volume_path = PurePosixPath("/data")
-NUM_GPU = 4
+NUM_GPU = 1
 gpu = f"A100:{NUM_GPU}"
 
 
@@ -35,7 +35,7 @@ def train():
     import subprocess
 
     subprocess.run(
-        ["torchrun", "--standalone", f"--nproc-per-node={NUM_GPU}", "-m", "scripts.train", "--train-dir", str(volume_path / "fineweb_edu")],
+        ["torchrun", "--standalone", f"--nproc-per-node={NUM_GPU}", "-m", "scripts.train", "--train-dir", str(volume_path / "shakespeare"), "--log-dir", str(volume_path / "shakespeare")],
         check=True,
         cwd="/root/project"
     )
