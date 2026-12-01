@@ -6,7 +6,7 @@ from pathlib import Path
 from .utils import get_device
 
 device = get_device()
-model = GPT2.from_pretrained(Path('./dataset/fineweb_edu') / 'model_2026-11-30_21-32-33_00500.pt').to(device)
+model = GPT2.from_pretrained(Path('./dataset/fineweb_edu') / 'model_2026-11-30_23-01-48_19072.pt').to(device)
 model.eval()
 tokenizer = tiktoken.encoding_for_model("gpt2")
 

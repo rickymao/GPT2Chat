@@ -19,10 +19,10 @@ volume_path = PurePosixPath("/data")
 
 @dataclass
 class Hyperparameters:
-    steps = 19703
+    steps = 19073
     checkpoint_steps = 5000
     batch_size = 64
-    warmup_it = 750
+    warmup_it = 715
     context_length = 1024
     weight_decay = 0.1
     base_lr = 6e-4
@@ -151,7 +151,7 @@ def train(config: Hyperparameters, train_dir: str, log_dir: str):
     for i in range(config.steps):
         is_last_step = i == (config.steps - 1)
         # VALIDATION
-        if i % 100 == 0:
+        if i > 0 and i % 1000 == 0:
             model.eval()
             val_loader.reset()  # to always pick the same batches on val
             loss_acc = torch.zeros((), device=device)  # the loss for the big batch

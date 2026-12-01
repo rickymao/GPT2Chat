@@ -29,7 +29,7 @@ def create_model_input(ctx: str, endings: list[str]) -> tuple[torch.Tensor,torch
 def evaluate_hellaswag():
 
     # checkpoint path
-    pth = Path("./dataset/fineweb_edu/model_2026-11-30_21-32-33_00999.pt")
+    pth = Path('./dataset/fineweb_edu') / 'model_2026-11-30_23-01-48_19072.pt'
     # setup model
     model = GPT2.from_pretrained(pth)
 
