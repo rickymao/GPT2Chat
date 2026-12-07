@@ -31,11 +31,11 @@ gpu = f"B200:{NUM_GPU}"
 
 
 @app.function(gpu=gpu, image=image, volumes={volume_path: volume}, timeout=60 * 60 * 6)
-def train():
+def train(module: str = "scripts.train"):
     import subprocess
 
     subprocess.run(
-        ["torchrun", "--standalone", f"--nproc-per-node={NUM_GPU}", "-m", "scripts.train", "--train-dir", str(volume_path / "fineweb_edu"), "--log-dir", str(volume_path / "fineweb_edu")],
+        ["torchrun", "--standalone", f"--nproc-per-node={NUM_GPU}", "-m", module, "--train-dir", str(volume_path / "fineweb_edu"), "--log-dir", str(volume_path / "fineweb_edu")],
         check=True,
         cwd="/root/project"
     )

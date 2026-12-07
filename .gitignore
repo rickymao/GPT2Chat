@@ -21,3 +21,6 @@ logs*.txt
 # checkpoints
 *.pt
 checkpoints/
+
+# macOS
+.DS_Store
