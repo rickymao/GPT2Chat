@@ -5,7 +5,8 @@ Implementation of a base GPT-2 (124M parameters) to a chat and reasoning model i
 ## Roadmap
 
 - [x] **Base model**: train GPT-2 from scratch
-- [ ] **Chat**: supervised fine-tuning (SFT) of the base model for chat
+- [x] **Chat**: supervised fine-tuning (SFT) of the base model for chat
+- [ ] **Chat eval**: custom MT-Bench for evaluating chat quality
 - [ ] **Reasoning**: TBD
 
 ## Structure
