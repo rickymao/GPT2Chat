@@ -144,10 +144,10 @@ class GPT2(nn.Module):
         return (logits, loss)
 
     @classmethod
-    def from_pretrained(cls, path: Path):
+    def from_pretrained(cls, path: Path, map_location: str = "cpu"):
 
         # by default torch load tries to send tensors into the device where the state was saved e.g. 'cuda:0'
-        loaded_state = torch.load(path, map_location="cpu", weights_only=False)
+        loaded_state = torch.load(path, map_location=map_location, weights_only=False)
         model = cls(loaded_state["config"])
         model.load_state_dict(loaded_state["model"])
 

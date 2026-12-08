@@ -19,8 +19,8 @@ volume_path = PurePosixPath("/data")
 
 @dataclass
 class Hyperparameters:
-    steps = 19073
-    checkpoint_steps = 5000
+    steps = 3234
+    checkpoint_steps = 1000
     batch_size = 64
     warmup_it = 715
     context_length = 1024
@@ -79,7 +79,7 @@ def get_param_groups(
     ]
 
 
-def train(config: Hyperparameters, train_dir: str, log_dir: str):
+def train(config: Hyperparameters, train_dir: str, val_dir: str, log_dir: str, total_batch_size = 524_288):
     dpp = use_dpp()
     is_dpp = dpp["is_dpp"]
     device = dpp["device"]
@@ -114,7 +114,7 @@ def train(config: Hyperparameters, train_dir: str, log_dir: str):
         is_master=is_master,
     )
     val_loader = DataLoader(
-        data_dir=train_dir,
+        data_dir=val_dir,
         split="val",
         batch_size=config.batch_size,
         context_length=config.context_length,
@@ -131,9 +131,6 @@ def train(config: Hyperparameters, train_dir: str, log_dir: str):
         eps=1e-8,
         fused=True,
     )
-
-    # total batch size
-    total_batch_size = 524_288
     # ensure that total batch size can be split into divisible chunks for the GPUs
     assert (
         total_batch_size % (config.batch_size * config.context_length * world_size) == 0
@@ -243,4 +240,4 @@ if __name__ == "__main__":
     train_dir = args.train_dir
     log_dir = args.log_dir
 
-    train(Hyperparameters(), train_dir=train_dir, log_dir=log_dir)
+    train(Hyperparameters(), train_dir=train_dir, log_dir=log_dir, val_dir=train_dir, total_batch_size=131_072)
