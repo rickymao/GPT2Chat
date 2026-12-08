@@ -12,6 +12,7 @@ from src.tokenizer import enc as tokenizer
 dotenv.load_dotenv()
 
 CHAT_TEMPLATE = MESSAGE_START + "{role}\n{content}" + MESSAGE_END + "\n"
+GENERATION_PROMPT = MESSAGE_START + "assistant\n"
 
 
 def to_chat_format(role: str, content: str):
