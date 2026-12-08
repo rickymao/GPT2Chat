@@ -6,7 +6,7 @@ import numpy as np
 from datasets import Dataset, load_dataset
 from tqdm import tqdm
 
-from src.tokenizer import EOT_TOKEN_ID, MESSAGE_END, MESSAGE_START
+from src.tokenizer import EOT_TOKEN, MESSAGE_END, MESSAGE_START
 from src.tokenizer import enc as tokenizer
 
 dotenv.load_dotenv()
@@ -33,18 +33,16 @@ def main(split: str, output_dir: Path):
         assert isinstance(row, dict)
         msg = row["messages"]
         assert len(msg) > 0
-        prompts += [to_chat_format(role=m["role"], content=m["content"]) for m in msg]
-
+        for m in msg:
+            prompts += [to_chat_format(role=m["role"], content=m["content"])]
+        prompts.append(EOT_TOKEN)
     # convert to tokens
-    print(f"tokenizing {len(prompts):,} messages...")
     documents = tokenizer.encode_batch(prompts, allowed_special="all")
 
     # concatenate with eot delimiter
     tokens = []
     for d in tqdm(documents, desc="concatenating"):
         tokens += d
-        tokens += [EOT_TOKEN_ID]
-
     # export to bin
     tokens = np.array(tokens)
     assert (tokens < 2**16).all(), "token ids don't fit in uint16"

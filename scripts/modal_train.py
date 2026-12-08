@@ -21,7 +21,14 @@ image = (
     .add_local_dir(
         PROJECT_DIR,
         remote_path=MODAL_PROJECT_DIR,
-        ignore=["**/.git", "**/__pycache__", "**/.venv", "**/venv", "**/*.pt", "**/*.bin"],
+        ignore=[
+            "**/.git",
+            "**/__pycache__",
+            "**/.venv",
+            "**/venv",
+            "**/*.pt",
+            "**/*.bin",
+        ],
     )
 )
 volume = modal.Volume.from_name("gpt2chat-train", create_if_missing=True)
@@ -30,14 +37,35 @@ NUM_GPU = 2
 gpu = f"B200:{NUM_GPU}"
 
 
-@app.function(gpu=gpu, image=image, volumes={volume_path: volume}, timeout=60 * 60 * 6)
+@app.function(
+    gpu=gpu,
+    image=image,
+    volumes={volume_path: volume},
+    secrets=[
+        modal.Secret.from_name("huggingface-secret"),
+        modal.Secret.from_name("wandb-secret"),
+    ],
+    timeout=60 * 60 * 6,
+)
 def train(module: str = "scripts.train"):
     import subprocess
 
     subprocess.run(
-        ["torchrun", "--standalone", f"--nproc-per-node={NUM_GPU}", "-m", module, "--train-dir", str(volume_path / "fineweb_edu"), "--log-dir", str(volume_path / "fineweb_edu")],
+        [
+            "torchrun",
+            "--standalone",
+            f"--nproc-per-node={NUM_GPU}",
+            "-m",
+            module,
+            "--train-dir",
+            str(volume_path / "fineweb_edu"),
+            "--log-dir",
+            str(volume_path / "fineweb_edu"),
+            "--checkpoint-path",
+            str(volume_path / "fineweb_edu" / "model_2026-11-30_23-01-48_19072.pt"),
+        ],
         check=True,
-        cwd="/root/project"
+        cwd="/root/project",
     )
 
 

@@ -1,4 +1,5 @@
 import argparse
+import os
 from contextlib import nullcontext
 from dataclasses import dataclass
 from datetime import datetime
@@ -11,7 +12,7 @@ from torch.nn.parallel import DistributedDataParallel as DDP
 
 from scripts.utils import use_dpp
 from src.dataloader import DataLoader
-from src.model import GPT2, ModelConfig
+from src.model import GPT2
 from src.scheduler import get_cosine_annealing_lr
 
 volume_path = PurePosixPath("/data")
@@ -19,13 +20,15 @@ volume_path = PurePosixPath("/data")
 
 @dataclass
 class Hyperparameters:
-    steps = 3234
-    checkpoint_steps = 1000
+    steps = 6444 # must be two epochs
+    checkpoint_steps = 3222
     batch_size = 64
-    warmup_it = 715
+    warmup_it = 647 # based on alignment handbook
     context_length = 1024
-    weight_decay = 0.1
-    base_lr = 6e-4
+    weight_decay = 0.1 # based on alignment handbook
+    base_lr = 3e-4 # based on alignment handbook
+    min_lr = 0.0
+
 
 
 def log(
@@ -39,6 +42,7 @@ def log(
     grad_acc_steps: int,
     grad_norm: torch.Tensor,
     lr: float,
+    wandb_run=None,
 ):
     if "cuda" in device:
         torch.cuda.synchronize()
@@ -50,6 +54,17 @@ def log(
     with open(log_path, "a") as f:
         f.write(log_str + '\n')
     print(log_str)
+    if wandb_run is not None:
+        wandb_run.log(
+            {
+                "train/loss": float(loss),
+                "train/lr": lr,
+                "train/grad_norm": float(grad_norm),
+                "train/tok_per_s": tkps,
+                "train/step_ms": tt * 1000,
+            },
+            step=step,
+        )
 
 def log_val(step: int, loss: torch.Tensor):
     msg = (5 * "=") + f"| STEP {step} | loss {loss} |" + (5 * "=")
@@ -79,7 +94,7 @@ def get_param_groups(
     ]
 
 
-def train(config: Hyperparameters, train_dir: str, val_dir: str, log_dir: str, total_batch_size = 524_288):
+def train(config: Hyperparameters, train_dir: str, val_dir: str, log_dir: str, checkpoint_path: str, total_batch_size = 524_288):
     dpp = use_dpp()
     is_dpp = dpp["is_dpp"]
     device = dpp["device"]
@@ -97,7 +112,22 @@ def train(config: Hyperparameters, train_dir: str, val_dir: str, log_dir: str, t
     if torch.cuda.is_available():
         torch.cuda.manual_seed(SEED)
 
-    model = GPT2(ModelConfig()).to(device)
+    # only log to wandb from the master process, and only if an API key is set
+    wandb_run = None
+    if is_master and os.environ.get("WANDB_API_KEY"):
+        import wandb
+
+        hparams = {k: v for k, v in vars(type(config)).items() if not k.startswith("_")}
+        wandb_run = wandb.init(
+            project="gpt2chat",
+            name=run_stamp,
+            config={**hparams, "total_batch_size": total_batch_size, "world_size": world_size, "seed": SEED, "checkpoint_path": checkpoint_path},
+        )
+
+    # start from pretrained weights rather than a random init
+    model = GPT2.from_pretrained(Path(checkpoint_path)).to(device)
+    if is_master:
+        print(f"loaded pretrained weights from {checkpoint_path}")
     model.compile()
     raw_model = model
     if is_dpp:
@@ -167,6 +197,8 @@ def train(config: Hyperparameters, train_dir: str, val_dir: str, log_dir: str, t
                 )
             if is_master:
                 log_val(step=i, loss=loss_acc)
+                if wandb_run is not None:
+                    wandb_run.log({"val/loss": loss_acc.item()}, step=i)
 
         # TRAINING
         model.train()
@@ -175,7 +207,7 @@ def train(config: Hyperparameters, train_dir: str, val_dir: str, log_dir: str, t
             warmup_it=config.warmup_it,
             cosine_it=config.steps,
             max_lr=config.base_lr,
-            min_lr=0.1 * config.base_lr,
+            min_lr=config.min_lr,
         )
         for pg in optimizer.param_groups:
             pg["lr"] = lr
@@ -216,6 +248,7 @@ def train(config: Hyperparameters, train_dir: str, val_dir: str, log_dir: str, t
                 grad_norm=grad_norm,
                 grad_acc_steps=grad_acc_steps,
                 lr=lr,
+                wandb_run=wandb_run,
             )
         # CHECKPOINT
         if is_master and i > 0 and (i % config.checkpoint_steps == 0 or is_last_step):
@@ -228,6 +261,8 @@ def train(config: Hyperparameters, train_dir: str, val_dir: str, log_dir: str, t
                 "seed": SEED,
             }
             torch.save(checkpoint, ckpt_path)
+    if wandb_run is not None:
+        wandb_run.finish()
     if is_dpp:
         destroy_process_group()
 
@@ -236,8 +271,16 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--train-dir", required=True, help="dataset directory for training")
     parser.add_argument("--log-dir", required=True)
+    parser.add_argument("--checkpoint-path", required=True, help="pretrained .pt checkpoint to initialize the model from")
     args = parser.parse_args()
     train_dir = args.train_dir
     log_dir = args.log_dir
 
-    train(Hyperparameters(), train_dir=train_dir, log_dir=log_dir, val_dir=train_dir, total_batch_size=131_072)
+    train(
+        Hyperparameters(),
+        train_dir=train_dir,
+        log_dir=log_dir,
+        val_dir=train_dir,
+        checkpoint_path=args.checkpoint_path,
+        total_batch_size=131_072,
+    )
