@@ -1,10 +1,11 @@
-import tiktoken
+from pathlib import Path
+
 import torch
 
+from dataset.smoltalk import GENERATION_PROMPT, to_chat_format
 from src.model import GPT2
 from src.tokenizer import enc as tokenizer
-from dataset.smoltalk import to_chat_format, GENERATION_PROMPT
-from pathlib import Path
+
 from .utils import get_device
 
 device = get_device()
