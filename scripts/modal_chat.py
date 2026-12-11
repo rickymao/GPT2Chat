@@ -13,7 +13,8 @@ app = modal.App("gpt2chat_inference")
 PROJECT_DIR = Path(__file__).parent.parent  # folder above this script
 MODAL_PROJECT_DIR = "/root/project"
 image = (
-    modal.Image.debian_slim(python_version="3.12")
+    modal.Image.debian_slim(python_version="3.13")  # match .python-version; requires-python is >=3.13
+    .apt_install("git")  # uv sync clones git dependencies (instruction-following-eval)
     .uv_pip_install("torch")
     .uv_sync(str(PROJECT_DIR))
     .env({"PYTHONPATH": MODAL_PROJECT_DIR})  # adds path for import to look for

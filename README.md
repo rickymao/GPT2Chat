@@ -6,7 +6,8 @@ Implementation of a base GPT-2 (124M parameters) to a chat and reasoning model i
 
 - [x] **Base model**: train GPT-2 from scratch
 - [x] **Chat**: supervised fine-tuning (SFT) of the base model for chat
-- [ ] **Chat eval**: custom MT-Bench for evaluating chat quality
+- [x] **Chat eval**: Alpaca-eval and IFeval for evaluating chat quality
+- [ ] **Alignment**: Direct Preference Optimization (DPO) on the SFT model to align it with human preferences
 - [ ] **Reasoning**: TBD
 
 ## Structure

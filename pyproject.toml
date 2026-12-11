@@ -9,6 +9,7 @@ dependencies = [
     "datasets>=5.2.0",
     "dotenv>=0.9.9",
     "einops>=0.8.2",
+    "instruction-following-eval",
     "modal>=1.6.4",
     "openai>=3.66.0",
     "pandas<3",
@@ -24,3 +25,6 @@ dependencies = [
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
+
+[tool.uv.sources]
+instruction-following-eval = { git = "https://github.com/josejg/instruction_following_eval.git" }

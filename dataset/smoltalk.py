@@ -21,7 +21,6 @@ def to_chat_format(role: str, content: str, with_generation: bool = False):
         prompt += GENERATION_PROMPT
     return prompt
 
-
 # our split name -> HuggingFace split name
 HF_SPLITS = {"train": "train", "val": "test"}
 
