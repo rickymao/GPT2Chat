@@ -1,6 +1,6 @@
 # gpt2chat
 
-Implementation of a base GPT-2 (124M parameters) to a chat and reasoning model in PyTorch.
+Implementation of a base GPT-2 (124M parameters) to a helpful chat model in PyTorch.
 
 ## Roadmap
 
