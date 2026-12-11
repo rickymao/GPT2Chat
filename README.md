@@ -47,10 +47,10 @@ uv run python -m scripts.inference
 
 ## Evaluation
 
-Evaluate a checkpoint on the [HellaSwag](https://huggingface.co/datasets/Rowan/hellaswag) validation set (10,042 examples, length-normalized accuracy). Set the checkpoint path `pth` in `evaluation/hellaswag.py`, then run:
+Evaluate a checkpoint on the [HellaSwag](https://huggingface.co/datasets/Rowan/hellaswag) validation set (10,042 examples, length-normalized accuracy). Pass the checkpoint to evaluate (`--limit N` scores only the first N examples):
 
 ```bash
-uv run -m evaluation.hellaswag
+uv run -m evaluation.hellaswag --checkpoint dataset/fineweb_edu/model_2026-11-30_23-01-48_19072.pt
 ```
 
 For reference, OpenAI's GPT-2 124M scores about 0.29 and random guessing scores 0.25.

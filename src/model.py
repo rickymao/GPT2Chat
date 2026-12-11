@@ -161,7 +161,9 @@ class GPT2(nn.Module):
         generator = torch.Generator(device=x.device)
         with torch.no_grad():
             for _ in range(max_length):
-
+                print(_)
+                # only the recent tokens up to sequence length
+                x = x[..., -self.context_length:]
                 with torch.autocast(device_type=x.device.type, dtype=torch.bfloat16):
                     logits, _ = self.forward(x)
 

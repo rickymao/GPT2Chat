@@ -24,3 +24,6 @@ checkpoints/
 
 # macOS
 .DS_Store
+
+# eval outputs
+outputs/

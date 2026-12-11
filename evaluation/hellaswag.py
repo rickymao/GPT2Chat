@@ -1,3 +1,4 @@
+import argparse
 from pathlib import Path
 
 import datasets
@@ -26,19 +27,19 @@ def create_model_input(ctx: str, endings: list[str]) -> tuple[torch.Tensor,torch
     return (ret_tks, mask)
 
 # evaluate on a pretrained LLM
-def evaluate_hellaswag():
-
-    # checkpoint path
-    pth = Path('./dataset/fineweb_edu') / 'model_2026-11-30_23-01-48_19072.pt'
+def evaluate_hellaswag(checkpoint: Path, split: str = "validation", limit: int | None = None):
     # setup model
-    model = GPT2.from_pretrained(pth)
+    model = GPT2.from_pretrained(checkpoint)
 
     # take the rows and load them
-    ds = datasets.load_dataset("Rowan/hellaswag", split="validation", streaming=True)
+    ds = datasets.load_dataset("Rowan/hellaswag", split=split, streaming=True)
     assert ds.info.splits is not None
-    split_meta = ds.info.splits.get("validation")
+    split_meta = ds.info.splits.get(split)
     assert split_meta is not None
     num_examples = split_meta.num_examples
+    if limit is not None:
+        ds = ds.take(limit)
+        num_examples = min(num_examples, limit)
     num_correct = 0
     total = 0
     num_acc = 0.0
@@ -72,4 +73,16 @@ def evaluate_hellaswag():
     num_acc = num_correct / total
     print(num_acc)
 
-evaluate_hellaswag()
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="evaluate a checkpoint on HellaSwag")
+    parser.add_argument(
+        "--checkpoint",
+        type=Path,
+        default=Path("dataset/fineweb_edu") / "model_2026-11-30_23-01-48_19072.pt",
+        help="model .pt checkpoint to evaluate",
+    )
+    # the test split has no labels, so only train and validation can be scored
+    parser.add_argument("--split", choices=["validation", "train"], default="validation")
+    parser.add_argument("--limit", type=int, default=None, help="only evaluate the first N examples")
+    args = parser.parse_args()
+    evaluate_hellaswag(args.checkpoint, split=args.split, limit=args.limit)

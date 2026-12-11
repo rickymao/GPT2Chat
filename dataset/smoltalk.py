@@ -15,8 +15,11 @@ CHAT_TEMPLATE = MESSAGE_START + "{role}\n{content}" + MESSAGE_END + "\n"
 GENERATION_PROMPT = MESSAGE_START + "assistant\n"
 
 
-def to_chat_format(role: str, content: str):
-    return CHAT_TEMPLATE.format(role=role, content=content)
+def to_chat_format(role: str, content: str, with_generation: bool = False):
+    prompt = CHAT_TEMPLATE.format(role=role, content=content)
+    if with_generation:
+        prompt += GENERATION_PROMPT
+    return prompt
 
 
 # our split name -> HuggingFace split name

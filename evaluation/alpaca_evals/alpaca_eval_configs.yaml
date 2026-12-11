@@ -1,0 +1,5 @@
+  prompt_template: "evaluation/alpaca_evals/alpaca_eval_prompt.txt"
+  completions_kwargs:
+    model_name: "gpt-6-luna"
+    temperature: 1
+  batch_size: 1
