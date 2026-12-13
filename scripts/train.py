@@ -94,7 +94,7 @@ def get_param_groups(
     ]
 
 
-def train(config: Hyperparameters, train_dir: str, val_dir: str, log_dir: str, checkpoint_path: str, total_batch_size = 524_288):
+def train(config: Hyperparameters, train_dir: str, val_dir: str, log_dir: str, checkpoint_path: str, total_batch_size = 524_288, load_masks = False):
     dpp = use_dpp()
     is_dpp = dpp["is_dpp"]
     device = dpp["device"]
@@ -142,6 +142,7 @@ def train(config: Hyperparameters, train_dir: str, val_dir: str, log_dir: str, c
         rank=rank,
         world_size=world_size,
         is_master=is_master,
+        load_masks=load_masks
     )
     val_loader = DataLoader(
         data_dir=val_dir,
@@ -151,6 +152,7 @@ def train(config: Hyperparameters, train_dir: str, val_dir: str, log_dir: str, c
         rank=rank,
         world_size=world_size,
         is_master=is_master,
+        load_masks=load_masks
     )
     param_groups = get_param_groups(model, config.weight_decay, is_master=is_master)
     optimizer = torch.optim.AdamW(
@@ -185,8 +187,13 @@ def train(config: Hyperparameters, train_dir: str, val_dir: str, log_dir: str, c
             val_acc_steps = 20
             with torch.no_grad():
                 for _ in range(val_acc_steps):
-                    x, y = val_loader.next_batch()
+                    x, y, mask = val_loader.next_batch()
                     x, y = x.to(device), y.to(device)
+                    # get the corresponding mask and apply to y with -100
+                    if mask is not None:
+                        mask = mask.to(device=device)
+                        y.masked_fill_(mask=~mask, value=-100)
+
                     with torch.autocast(device_type=device_type, dtype=torch.bfloat16):
                         _, loss = model(x, y)
                     loss = loss / val_acc_steps
@@ -217,8 +224,13 @@ def train(config: Hyperparameters, train_dir: str, val_dir: str, log_dir: str, c
         for j in range(grad_acc_steps):
             is_last = j == (grad_acc_steps - 1)
             # load dataset
-            x, y = train_loader.next_batch()
+            x, y, mask = train_loader.next_batch()
             x, y = x.to(device), y.to(device)
+
+            # get the corresponding mask and apply to y with -100
+            if mask is not None:
+                mask = mask.to(device=device)
+                y.masked_fill_(mask=~mask, value=-100)
 
             # set ctx to not sync grads thru DDP during acc steps until its finished acc
             ctx = nullcontext()

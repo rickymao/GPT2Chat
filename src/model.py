@@ -151,7 +151,7 @@ class GPT2(nn.Module):
         if targets is not None:
             ce_logits = rearrange(logits, "B S vocab_size -> (B S) vocab_size")
             targets = rearrange(targets, "B S -> (B S)")
-            loss = F.cross_entropy(ce_logits, targets)
+            loss = F.cross_entropy(ce_logits, targets, ignore_index=-100)
         return (logits, loss)
 
     @classmethod
