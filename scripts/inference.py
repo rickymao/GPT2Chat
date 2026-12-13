@@ -4,7 +4,7 @@ from pathlib import Path
 import torch
 
 from dataset.smoltalk import GENERATION_PROMPT, to_chat_format
-from src.model import GPT2
+from src.model import GPT2, softmax
 from src.tokenizer import enc as tokenizer
 
 from .utils import get_device
@@ -15,6 +15,7 @@ def generate(
     model: GPT2,
     msg: str,
     max_length: int,
+    temperature: float = 1.0,
     top_k: int = 50,
     context_length: int = 1024,
     stop_ids: set[int] | None = None,
@@ -26,7 +27,7 @@ def generate(
         with torch.autocast(device_type=device, dtype=torch.bfloat16):
             logits, _ = model.forward(x[:, -context_length:]) # (B, S, vocab_size)
         logits = logits[:, -1, :] # (B, vocab_size) only look at the next token logits
-        probs = torch.softmax(logits, dim=-1)
+        probs = softmax(logits, dim=-1, temperature=temperature)
         probs, topk_idxs = torch.topk(probs, top_k) # get top k probs and renormalize
         idx = torch.multinomial(probs, 1)
         toks = torch.gather(topk_idxs, dim=-1, index=idx) # (B, 1)

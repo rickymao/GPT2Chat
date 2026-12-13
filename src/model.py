@@ -16,6 +16,17 @@ class ModelConfig:
     context_length = 1024
     vocab_size = 50304  # from the GPT2 paper with <|endoftext|> token
 
+def softmax(x: Tensor, dim: int, temperature: float = 1.0, eps: float = 1e-8):
+    """
+    it takes a tensor and returns the softmaxed version with temperature implemented
+    """
+    if temperature < 0:
+        raise ValueError("temperature cannot be less than 0")
+    if temperature < eps:
+        idx = x.argmax(dim, keepdim=True) # ties are rare due to two floats
+        return torch.zeros_like(x).scatter_(dim,idx, 1.0)
+    return torch.softmax(x / temperature, dim=dim)
+
 
 
 class MultiHeadCausalAttention(nn.Module):

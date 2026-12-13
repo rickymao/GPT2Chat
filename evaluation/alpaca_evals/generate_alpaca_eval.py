@@ -66,6 +66,7 @@ def generate_alpaca_eval_outputs(
             msg=chat,
             max_length=max_length,
             device=device,
+            temperature=0.0,
             top_k=top_k,
             context_length=context_length,
             stop_ids=stop_ids,
