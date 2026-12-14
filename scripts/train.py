@@ -20,15 +20,25 @@ volume_path = PurePosixPath("/data")
 
 @dataclass
 class Hyperparameters:
-    steps = 6444 # must be two epochs
-    checkpoint_steps = 3222
-    batch_size = 64
-    warmup_it = 647 # based on alignment handbook
-    context_length = 1024
-    weight_decay = 0.1 # based on alignment handbook
-    base_lr = 3e-4 # based on alignment handbook
-    min_lr = 0.0
+    steps: int = 6444  # must be two epochs
+    checkpoint_steps: int = 3222
+    batch_size: int = 64
+    warmup_it: int = 647  # based on alignment handbook
+    context_length: int = 1024
+    weight_decay: float = 0.1  # based on alignment handbook
+    base_lr: float = 3e-4  # based on alignment handbook
+    min_lr: float = 0.0
 
+SFT_HP = Hyperparameters(
+    steps=6444,
+    checkpoint_steps=3222,
+    batch_size=64,
+    warmup_it=647,
+    context_length=1024,
+    weight_decay=0.1,
+    base_lr=3e-4,
+    min_lr=0.0
+)
 
 
 def log(
@@ -52,7 +62,7 @@ def log(
     tkps = toks / tt
     log_str = f"step {step} | lr {lr} | loss {loss:.4f} | {(tt * 1000):.3f} ms | grad_norm {grad_norm} | {tkps:.2f} tok/s"
     with open(log_path, "a") as f:
-        f.write(log_str + '\n')
+        f.write(log_str + "\n")
     print(log_str)
     if wandb_run is not None:
         wandb_run.log(
@@ -94,7 +104,16 @@ def get_param_groups(
     ]
 
 
-def train(config: Hyperparameters, train_dir: str, val_dir: str, log_dir: str, checkpoint_path: str, total_batch_size = 524_288, load_masks = False):
+def train(
+    config: Hyperparameters,
+    name: str,
+    train_dir: str,
+    val_dir: str,
+    log_dir: str,
+    checkpoint_path: str,
+    total_batch_size=524_288,
+    load_masks=False,
+):
     dpp = use_dpp()
     is_dpp = dpp["is_dpp"]
     device = dpp["device"]
@@ -105,7 +124,7 @@ def train(config: Hyperparameters, train_dir: str, val_dir: str, log_dir: str, c
     world_size = dpp["world_size"]
     is_master = dpp["is_master"]
     # run start time, used to name this run's log and checkpoint files
-    run_stamp = f"{datetime.now():%Y-%m-%d_%H-%M-%S}"
+    run_stamp = f"{name}-{datetime.now():%Y-%m-%d_%H-%M-%S}"
     log_path = PurePosixPath(log_dir) / f"logs_{run_stamp}.txt"
     SEED = 1337
     torch.manual_seed(SEED)
@@ -121,10 +140,15 @@ def train(config: Hyperparameters, train_dir: str, val_dir: str, log_dir: str, c
         wandb_run = wandb.init(
             project="gpt2chat",
             name=run_stamp,
-            config={**hparams, "total_batch_size": total_batch_size, "world_size": world_size, "seed": SEED, "checkpoint_path": checkpoint_path},
+            config={
+                **hparams,
+                "total_batch_size": total_batch_size,
+                "world_size": world_size,
+                "seed": SEED,
+                "checkpoint_path": checkpoint_path,
+            },
         )
 
-    # start from pretrained weights rather than a random init
     model = GPT2.from_pretrained(Path(checkpoint_path)).to(device)
     if is_master:
         print(f"loaded pretrained weights from {checkpoint_path}")
@@ -142,7 +166,7 @@ def train(config: Hyperparameters, train_dir: str, val_dir: str, log_dir: str, c
         rank=rank,
         world_size=world_size,
         is_master=is_master,
-        load_masks=load_masks
+        load_masks=load_masks,
     )
     val_loader = DataLoader(
         data_dir=val_dir,
@@ -152,7 +176,7 @@ def train(config: Hyperparameters, train_dir: str, val_dir: str, log_dir: str, c
         rank=rank,
         world_size=world_size,
         is_master=is_master,
-        load_masks=load_masks
+        load_masks=load_masks,
     )
     param_groups = get_param_groups(model, config.weight_decay, is_master=is_master)
     optimizer = torch.optim.AdamW(
@@ -281,18 +305,35 @@ def train(config: Hyperparameters, train_dir: str, val_dir: str, log_dir: str, c
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("--train-dir", required=True, help="dataset directory for training")
+    parser.add_argument(
+        "--train-dir", required=True, help="dataset directory for training"
+    )
     parser.add_argument("--log-dir", required=True)
-    parser.add_argument("--checkpoint-path", required=True, help="pretrained .pt checkpoint to initialize the model from")
+    parser.add_argument(
+        "--load-masks",
+        action="store_true",
+        default=False,
+        help="load the masks for each data shard in data loaders",
+    )
+    parser.add_argument(
+        "--checkpoint-path",
+        required=True,
+        help="pretrained .pt checkpoint to initialize the model from",
+    )
+    parser.add_argument("--name", required=True, help="name of the training run")
     args = parser.parse_args()
     train_dir = args.train_dir
     log_dir = args.log_dir
+    load_masks = args.load_masks
+    name = args.name
 
     train(
-        Hyperparameters(),
+        SFT_HP,
+        name=name,
         train_dir=train_dir,
         log_dir=log_dir,
         val_dir=train_dir,
         checkpoint_path=args.checkpoint_path,
         total_batch_size=131_072,
+        load_masks=load_masks,
     )

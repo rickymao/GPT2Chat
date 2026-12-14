@@ -15,7 +15,7 @@ PROJECT_DIR = Path(__file__).parent.parent  # folder above this script
 MODAL_PROJECT_DIR = "/root/project"
 image = (
     modal.Image.debian_slim(python_version="3.12")
-    .uv_pip_install("torch")
+    .apt_install("git")
     .uv_sync(str(PROJECT_DIR))
     .env({"PYTHONPATH": MODAL_PROJECT_DIR})  # adds path for import to look for
     .add_local_dir(
@@ -63,6 +63,9 @@ def train(module: str = "scripts.train"):
             str(volume_path / "smoltalk"),
             "--checkpoint-path",
             str(volume_path / "fineweb_edu" / "model_2026-11-30_23-01-48_19072.pt"),
+            "--load-masks",
+            "--name",
+            "sft-masked"
         ],
         check=True,
         cwd="/root/project",

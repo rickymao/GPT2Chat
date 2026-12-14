@@ -49,12 +49,12 @@ def make_loader(
     )
 
 
-def expected_mask(x) -> np.ndarray:
+def expected_mask(x: torch.Tensor) -> np.ndarray:
     # mask[t] is aligned with the input token x[t] (it gates the loss on predicting y[t])
     return mask_pattern(x.numpy() % SHARD_OFFSET).astype(bool)
 
 
-def first_token(x) -> int:
+def first_token(x: torch.Tensor) -> int:
     return int(x.view(-1)[0])
 
 
@@ -283,6 +283,7 @@ def test_mask_shards_pair_with_data_shards(tmp_path):
 def test_mask_shape_and_dtype(tmp_path):
     make_masked_shards(tmp_path)
     x, _, mask = make_loader(tmp_path, load_masks=True).next_batch()
+    assert mask is not None
     assert mask.shape == x.shape == (B, T)
     assert mask.dtype == torch.bool  # masked_fill_ rejects any other dtype
 
@@ -290,6 +291,7 @@ def test_mask_shape_and_dtype(tmp_path):
 def test_mask_is_aligned_with_inputs(tmp_path):
     make_masked_shards(tmp_path)
     x, _, mask = make_loader(tmp_path, load_masks=True).next_batch()
+    assert mask is not None
     assert (mask.numpy().astype(bool) == expected_mask(x)).all()
 
 
@@ -298,6 +300,7 @@ def test_mask_stays_aligned_across_shards(tmp_path):
     loader = make_loader(tmp_path, load_masks=True)
     for _ in range(3 * (N // STEP) + 1):
         x, _, mask = loader.next_batch()
+        assert mask is not None
         assert (mask.numpy().astype(bool) == expected_mask(x)).all()
 
 
@@ -308,6 +311,7 @@ def test_mask_stays_aligned_for_every_rank(tmp_path, world_size):
     for _ in range(2 * (N // (STEP * world_size)) + 2):
         for ld in loaders:
             x, _, mask = ld.next_batch()
+            assert mask is not None
             assert (mask.numpy().astype(bool) == expected_mask(x)).all()
 
 
@@ -315,6 +319,7 @@ def test_masked_fill_ignores_exactly_the_masked_targets(tmp_path):
     # mirrors scripts/train.py: y.masked_fill_(~mask, -100)
     make_masked_shards(tmp_path)
     x, y, mask = make_loader(tmp_path, load_masks=True).next_batch()
+    assert mask is not None
     keep = expected_mask(x)
     y_orig = y.clone()
     y.masked_fill_(~mask, -100)
