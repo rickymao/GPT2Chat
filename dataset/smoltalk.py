@@ -1,4 +1,5 @@
 import argparse
+import random
 from pathlib import Path
 
 import dotenv
@@ -6,7 +7,12 @@ import numpy as np
 from datasets import Dataset, load_dataset
 from tqdm import tqdm
 
-from src.tokenizer import ASSISTANT_ROLE, EOT_TOKEN, MESSAGE_END, MESSAGE_START, EOT_TOKEN_ID
+from src.tokenizer import (
+    ASSISTANT_ROLE,
+    EOT_TOKEN,
+    MESSAGE_END,
+    MESSAGE_START,
+)
 from src.tokenizer import enc as tokenizer
 
 dotenv.load_dotenv()
@@ -36,7 +42,8 @@ def to_chat_format(role: str, content: str, with_generation: bool = False):
 
 
 
-def main(split: str, output_dir: Path):
+def main(split: str, output_dir: Path, seed: int,  shuffle: bool = False):
+    random.seed(seed)
     output_path = output_dir / f"{split}.bin"
     mask_path = output_dir / f"mask_{split}.bin"
     ds = load_dataset("HuggingFaceTB/smol-smoltalk", split=HF_SPLITS[split])
@@ -56,17 +63,22 @@ def main(split: str, output_dir: Path):
             if role != ASSISTANT_ROLE:
                 mask_idx.add(i) # add idx to prompt  
         prompts.append(EOT_TOKEN)
-    # convert to tokens
+    # convert to tokens and store in parallel array
     documents = tokenizer.encode_batch(prompts, allowed_special="all")
 
     # concatenate with eot delimiter
     tokens = []
     mask = [] # [1, 1, .., 0] for Assistant and [0,0, ..., 1] for User and [0] for EOT
-    for i, d in tqdm(enumerate(documents), desc="concatenating"):
-        tokens += d
-        mask_length = len(d)
+    document_order = [i for i in range(len(documents))]
+    if shuffle:
+        random.shuffle(document_order)
+
+    for document_idx in tqdm(document_order, desc="concatenating"):
+        tokens += documents[document_idx]
+        mask_length = len(documents[document_idx])
         # create mask sequence
-        mask += create_mask(i, mask_length, mask_idx=mask_idx)
+        mask += create_mask(document_idx, mask_length, mask_idx=mask_idx)
+
     assert len(mask) == len(tokens) # postcond: mask sequence length match tokens 
     # export to bin
     mask = np.array(mask)
@@ -81,6 +93,8 @@ def main(split: str, output_dir: Path):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--split", choices=list(HF_SPLITS), default="train")
+    parser.add_argument("--shuffle", action="store_true", help="shuffles the documents in random order")
+    parser.add_argument("--seed", default=168, help="the seed used to shuffle the documents")
     parser.add_argument(
         "--output_dir",
         type=Path,
@@ -88,4 +102,4 @@ if __name__ == "__main__":
         help="directory to write <split>.bin into",
     )
     args = parser.parse_args()
-    main(args.split, args.output_dir)
+    main(args.split, args.output_dir, args.seed, args.shuffle)
