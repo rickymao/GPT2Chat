@@ -1,7 +1,7 @@
 import argparse
 import os
 from contextlib import nullcontext
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from datetime import datetime
 from pathlib import Path, PurePosixPath
 from time import perf_counter
@@ -111,7 +111,7 @@ def train(
     val_dir: str,
     log_dir: str,
     checkpoint_path: str,
-    total_batch_size=524_288,
+    total_batch_size: int,
     load_masks=False,
 ):
     dpp = use_dpp()
@@ -136,7 +136,7 @@ def train(
     if is_master and os.environ.get("WANDB_API_KEY"):
         import wandb
 
-        hparams = {k: v for k, v in vars(type(config)).items() if not k.startswith("_")}
+        hparams = asdict(config)
         wandb_run = wandb.init(
             project="gpt2chat",
             name=run_stamp,
@@ -204,7 +204,7 @@ def train(
     for i in range(config.steps):
         is_last_step = i == (config.steps - 1)
         # VALIDATION
-        if i > 0 and i % 1000 == 0:
+        if i > 0 and (i % 1000 == 0 or is_last_step):
             model.eval()
             val_loader.reset()  # to always pick the same batches on val
             loss_acc = torch.zeros((), device=device)  # the loss for the big batch
