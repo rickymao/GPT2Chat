@@ -1,3 +1,4 @@
+import argparse
 import ast
 import datetime
 import json
@@ -79,6 +80,13 @@ class Config:
 
 
 if __name__ == "__main__":
+
+    # get args for baseline path and candidate path
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--baseline", type=Path, help="path for the baseline to compare")
+    parser.add_argument("--model", default=MODEL, help="model name for the judge")
+    parser.add_argument("--candidate", type=Path, help="path for the candidate to compare")
+    args = parser.parse_args()
     # initialize
     client = OpenAI()
     inputs = []
@@ -86,7 +94,7 @@ if __name__ == "__main__":
     timestamp = f"{datetime.datetime.now():%Y-%m-%d_%H-%M-%S}"
     win_rates = {}
     # get the configuration
-    with open("evaluation/alpaca_evals/alpaca_eval_configs.yaml") as f:
+    with open(EVAL_PATH / "alpaca_eval_configs.yaml") as f:
         obj = safe_load(f.read())
     config = Config(**obj)
     # get the prompt
@@ -96,8 +104,8 @@ if __name__ == "__main__":
 
     # load in the output comparison
     comparisons = load_comparison(
-        baseline_path=EVAL_PATH / "alpaca_eval_gpt4_baseline.json",
-        candidate_path= EVAL_PATH / "outputs/alpaca_eval_outputs.json",
+        baseline_path=args.baseline,
+        candidate_path=args.candidate,
     )
     num_comparisons = len(comparisons)
     for base, cand in comparisons:
@@ -121,7 +129,7 @@ if __name__ == "__main__":
     # run the completion across pool
     for input in tqdm(inputs, desc="testing"):
         msg = input["completions"]
-        resp = client.responses.create(model=MODEL, reasoning={"effort": "none"}, temperature=1, input=msg)
+        resp = client.responses.create(model=args.model, reasoning={"effort": "none"}, temperature=1, input=msg)
         resp = resp.output_text
         # load json
         rankings = ast.literal_eval(resp)
