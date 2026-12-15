@@ -34,7 +34,7 @@ image = (
 volume = modal.Volume.from_name("gpt2chat-train", create_if_missing=True)
 volume_path = PurePosixPath("/data")
 NUM_GPU = 2
-gpu = f"B200:{NUM_GPU}"
+gpu = f"H100:{NUM_GPU}"
 
 
 @app.function(

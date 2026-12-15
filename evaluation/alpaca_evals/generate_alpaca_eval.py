@@ -2,8 +2,8 @@
 In this file, you generate the model outputs for the evaluation and save it to be used.
 Generate the outputs on a Modal GPU (checkpoint path is relative to the gpt2chat-train volume):
 
-    python -m evaluation.alpaca_eval --limit 5
-    python -m evaluation.alpaca_eval --checkpoint smoltalk/model_2026-12-08_05-21-28_03222.pt
+    python -m evaluation.alpaca_evals.generate_alpaca_eval --limit 5
+    python -m evaluation.alpaca_evals.generate_alpaca_eval --checkpoint smoltalk/model_2026-12-08_05-21-28_03222.pt
 """
 
 import argparse

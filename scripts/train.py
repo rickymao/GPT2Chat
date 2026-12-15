@@ -110,6 +110,7 @@ def train(
     train_dir: str,
     val_dir: str,
     log_dir: str,
+    seed: int,
     checkpoint_path: str,
     total_batch_size: int,
     load_masks=False,
@@ -126,10 +127,9 @@ def train(
     # run start time, used to name this run's log and checkpoint files
     run_stamp = f"{name}-{datetime.now():%Y-%m-%d_%H-%M-%S}"
     log_path = PurePosixPath(log_dir) / f"logs_{run_stamp}.txt"
-    SEED = 1337
-    torch.manual_seed(SEED)
+    torch.manual_seed(seed)
     if torch.cuda.is_available():
-        torch.cuda.manual_seed(SEED)
+        torch.cuda.manual_seed(seed)
 
     # only log to wandb from the master process, and only if an API key is set
     wandb_run = None
@@ -144,7 +144,7 @@ def train(
                 **hparams,
                 "total_batch_size": total_batch_size,
                 "world_size": world_size,
-                "seed": SEED,
+                "seed": seed,
                 "checkpoint_path": checkpoint_path,
             },
         )
@@ -294,7 +294,7 @@ def train(
                 "model": state,
                 "config": raw_model.config,
                 "step": i,
-                "seed": SEED,
+                "seed": seed,
             }
             torch.save(checkpoint, ckpt_path)
     if wandb_run is not None:
@@ -321,11 +321,13 @@ if __name__ == "__main__":
         help="pretrained .pt checkpoint to initialize the model from",
     )
     parser.add_argument("--name", required=True, help="name of the training run")
+    parser.add_argument("--seed", default=1337, help="seed used for the training run")
     args = parser.parse_args()
     train_dir = args.train_dir
     log_dir = args.log_dir
     load_masks = args.load_masks
     name = args.name
+    seed = args.seed
 
     train(
         SFT_HP,
@@ -336,4 +338,5 @@ if __name__ == "__main__":
         checkpoint_path=args.checkpoint_path,
         total_batch_size=131_072,
         load_masks=load_masks,
+        seed=seed
     )
